@@ -18,13 +18,16 @@ Formato do relatório:
 """
 import base64
 import html
+import math
 import os
 import re
 import unicodedata
 from datetime import datetime
 from io import BytesIO
 
+import requests
 from matplotlib.figure import Figure
+from PIL import Image
 
 # --------------------------------------------------------------------------- #
 # Paleta e metadados (espelham tabs.py; mantidos aqui para o módulo ser
@@ -183,6 +186,119 @@ def _logo_base64() -> str:
         return "data:image/png;base64," + base64.b64encode(arquivo.read()).decode("ascii")
 
 
+# --------------------------------------------------------------------------- #
+# Mapa estático (trajeto + eventos, tiles do OpenStreetMap)
+# --------------------------------------------------------------------------- #
+TILE_SIZE = 256
+TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+USER_AGENT = "Sentinela/1.0 (relatorio visual; uso pontual)"
+
+
+def _merc_x(lng):
+    """Longitude -> coordenada Web Mercator normalizada (0..1)."""
+    return (lng + 180.0) / 360.0
+
+
+def _merc_y(lat):
+    """Latitude -> coordenada Web Mercator normalizada (0..1)."""
+    lat = max(-85.0511, min(85.0511, lat))
+    r = math.radians(lat)
+    return (1.0 - math.log(math.tan(r) + 1.0 / math.cos(r)) / math.pi) / 2.0
+
+
+def _zoom_e_extensao(lats, lngs, max_tiles=40):
+    """Escolhe o zoom do OSM para caber o trajeto em até ``max_tiles`` tiles."""
+    lat_min, lat_max = min(lats), max(lats)
+    lng_min, lng_max = min(lngs), max(lngs)
+    for z in range(16, 7, -1):
+        n = 2 ** z
+        x0 = max(0, int(_merc_x(lng_min) * n))
+        x1 = min(n - 1, int(_merc_x(lng_max) * n))
+        y0 = max(0, int(_merc_y(lat_max) * n))
+        y1 = min(n - 1, int(_merc_y(lat_min) * n))
+        if (x1 - x0 + 1) * (y1 - y0 + 1) <= max_tiles:
+            return z, x0, x1, y0, y1
+    n = 2 ** 8
+    return 8, 0, n - 1, 0, n - 1
+
+
+def _baixar_tile(z, x, y):
+    resposta = requests.get(
+        TILE_URL.format(z=z, x=x, y=y),
+        timeout=15,
+        headers={"User-Agent": USER_AGENT},
+    )
+    resposta.raise_for_status()
+    return Image.open(BytesIO(resposta.content)).convert("RGB")
+
+
+def _mapa_png(trajeto) -> str:
+    """Renderiza o trajeto sobre tiles do OSM e devolve o PNG em base64.
+
+    Retorna ``""`` quando não há coordenadas ou quando os tiles não podem ser
+    baixados (sem internet), para que o relatório continue funcionando.
+    """
+    if not trajeto:
+        return ""
+
+    coords = []
+    eventos = []
+    for feature in (trajeto.get("features") or []):
+        geometria = feature["geometry"]
+        if geometria["type"] == "LineString":
+            coords = [(lat, lng) for lng, lat in geometria["coordinates"]]
+        elif geometria["type"] == "Point" and feature["properties"].get("tipo") == "evento":
+            lng, lat = geometria["coordinates"]
+            eventos.append((lat, lng, feature["properties"].get("classificacao")))
+
+    if not coords:
+        return ""
+
+    lats = [c[0] for c in coords]
+    lngs = [c[1] for c in coords]
+
+    try:
+        z, x0, x1, y0, y1 = _zoom_e_extensao(lats, lngs)
+        n = 2 ** z
+        largura = (x1 - x0 + 1) * TILE_SIZE
+        altura = (y1 - y0 + 1) * TILE_SIZE
+        base = Image.new("RGB", (largura, altura), (238, 238, 238))
+        for tx in range(x0, x1 + 1):
+            for ty in range(y0, y1 + 1):
+                try:
+                    tile = _baixar_tile(z, tx, ty)
+                    base.paste(tile, ((tx - x0) * TILE_SIZE, (ty - y0) * TILE_SIZE))
+                except requests.RequestException:
+                    continue
+    except requests.RequestException:
+        return ""
+
+    fig = Figure(figsize=(9.4, 5.2), dpi=100)
+    ax = fig.add_subplot(111)
+
+    # Extensão em coordenadas "mundo" (Web Mercator 0..1) coberta pela imagem.
+    x_min, x_max = x0 / n, (x1 + 1) / n
+    y_min, y_max = y0 / n, (y1 + 1) / n
+    ax.imshow(base, extent=[x_min, x_max, y_max, y_min], aspect="equal", zorder=0)
+
+    xs = [_merc_x(lng) for _, lng in coords]
+    ys = [_merc_y(lat) for lat, _ in coords]
+    ax.plot(xs, ys, color="#0984e3", linewidth=2.2, solid_capstyle="round", zorder=2)
+
+    for lat, lng, tipo in eventos:
+        ax.scatter(_merc_x(lng), _merc_y(lat), s=34,
+                   color=CORES_TIPO.get(tipo, CINZA), edgecolors="white",
+                   linewidths=0.5, zorder=3)
+
+    ax.set_xlim(x_min, x_max)
+    ax.set_ylim(y_min, y_max)
+    ax.set_axis_off()
+    fig.text(0.01, 0.015, "© OpenStreetMap contributors", fontsize=7, color="#444")
+    fig.subplots_adjust(left=0, right=1, top=1, bottom=0)
+
+    return _fig_png(fig)
+
+
 def _esc(texto) -> str:
     """Escapa conteúdo para inserção segura no HTML."""
     if texto is None:
@@ -217,11 +333,13 @@ def _tabela_eventos(eventos, limite=20):
     return "\n".join(linhas)
 
 
-def gerar_relatorio(resumo, eventos, grafico, caminho, titulo=None):
+def gerar_relatorio(resumo, eventos, grafico, caminho, titulo=None, trajeto=None):
     """Gera o relatório visual e grava em ``caminho`` (arquivo HTML único).
 
     ``titulo`` é o nome que aparece no cabeçalho e no ``<title>`` do documento.
     Quando omitido, usa "Relatório de Telemetria Veicular".
+    ``trajeto`` (GeoJSON) alimenta a seção de mapa; quando omitido ou sem GPS,
+    o relatório é gerado sem essa seção.
     """
     resumo = resumo or {}
     eventos = eventos or []
@@ -232,6 +350,7 @@ def gerar_relatorio(resumo, eventos, grafico, caminho, titulo=None):
 
     png_velocidade = _fig_png(_grafico_velocidade(grafico)) if (grafico or {}).get("pontos") else ""
     png_tipos = _fig_png(_grafico_tipos(resumo.get("eventos_por_tipo"))) if resumo.get("eventos_por_tipo") else ""
+    png_mapa = _mapa_png(trajeto) if trajeto else ""
 
     logo = _logo_base64()
 
@@ -262,6 +381,13 @@ def gerar_relatorio(resumo, eventos, grafico, caminho, titulo=None):
     if png_tipos:
         blocos.append(
             f"<div class='figura'><img src='{png_tipos}' alt='Eventos por classificação'></div>"
+        )
+
+    # ---------------------------------------------------------------- mapa
+    if png_mapa:
+        blocos.append(
+            "<h2>Trajeto</h2>"
+            f"<div class='figura'><img src='{png_mapa}' alt='Trajeto da rota'></div>"
         )
 
     # ---------------------------------------------------------------- tabela resumo

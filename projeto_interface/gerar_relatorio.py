@@ -35,6 +35,8 @@ def main():
     eventos = api.list_eventos(args.rota_id).json()
     resp_grafico = api.grafico_rota(args.rota_id)
     grafico = resp_grafico.json() if resp_grafico.status_code == 200 else None
+    resp_trajeto = api.trajeto_rota(args.rota_id)
+    trajeto = resp_trajeto.json() if resp_trajeto.status_code == 200 else None
 
     titulo = args.titulo or f"Relatório {resumo.get('nome') or f'Rota {args.rota_id}'}"
     if args.saida:
@@ -42,7 +44,7 @@ def main():
     else:
         saida = os.path.join(PASTA_RELATORIOS, f"{nome_arquivo(titulo)}.html")
 
-    gerar_relatorio(resumo, eventos, grafico, saida, titulo=titulo)
+    gerar_relatorio(resumo, eventos, grafico, saida, titulo=titulo, trajeto=trajeto)
     print(f"Relatório gerado: {saida}")
 
 

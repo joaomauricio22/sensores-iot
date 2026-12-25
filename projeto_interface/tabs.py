@@ -1207,7 +1207,10 @@ class DashboardTab(ctk.CTkFrame):
         def trabalho():
             resp = self.app.api.grafico_rota(rota_id)
             grafico = resp.json() if resp.status_code == 200 else None
-            gerar_relatorio(resumo, eventos, grafico, caminho, titulo=titulo)
+            resp_trajeto = self.app.api.trajeto_rota(rota_id)
+            trajeto = resp_trajeto.json() if resp_trajeto.status_code == 200 else None
+            gerar_relatorio(resumo, eventos, grafico, caminho, titulo=titulo,
+                            trajeto=trajeto)
             return caminho
 
         self.app.carregar_async(trabalho, self._render_relatorio_html)
