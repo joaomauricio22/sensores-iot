@@ -22,6 +22,28 @@ from tkintermapview import TkinterMapView
 from api_client import extract_error, mensagem_conexao
 from relatorio import PASTA_RELATORIOS, gerar_relatorio, nome_arquivo
 
+# --------------------------------------------------------------------------- #
+# User-Agent do OpenStreetMap
+# --------------------------------------------------------------------------- #
+# O ``tkintermapview`` baixa os tiles com ``User-Agent: TkinterMapView``, que o
+# OpenStreetMap bloqueia (HTTP 403). A política de uso dos tiles exige um
+# identificador que descreva a aplicação. Aqui ajustamos globalmente o ``get``
+# do ``requests`` para usar um identificador válido — as demais chamadas (API
+# local) não são afetadas de forma relevante.
+_OSM_UA = "Sentinela/1.0 (github.com/joaomauricio22/sensores-iot)"
+_requests_get = requests.get
+
+
+def _get_com_ua(url, **kwargs):
+    headers = dict(kwargs.get("headers") or {})
+    if headers.get("User-Agent") == "TkinterMapView":
+        headers["User-Agent"] = _OSM_UA
+    kwargs["headers"] = headers
+    return _requests_get(url, **kwargs)
+
+
+requests.get = _get_com_ua
+
 BG = "#f5f6fa"
 CARD = "white"
 TEXTO = "#2d3436"
@@ -66,20 +88,56 @@ def _botao(parent, texto, cor, comando, width=18):
     # ``width`` é mantido por compatibilidade com as chamadas existentes, mas o
     # CTkButton ajusta o tamanho automaticamente ao texto (largura em pixels).
     return ctk.CTkButton(
-        parent, text=texto, command=comando, font=("Segoe UI", 11, "bold"),
+        parent, text=texto, command=comando, font=("Segoe UI", 12, "bold"),
         fg_color=cor, hover_color=_escurecer(cor), text_color="white",
-        corner_radius=6, height=32,
+        corner_radius=6, height=34,
+    )
+
+
+def _combo(parent, values=None, width=260, command=None):
+    """Cria um CTkComboBox com o estilo padrão do Sentinela."""
+    return ctk.CTkComboBox(
+        parent, width=width, height=32, state="readonly",
+        values=values or [], font=("Segoe UI", 11),
+        fg_color="white", text_color=TEXTO, border_color=BORDA,
+        button_color="#0984e3", button_hover_color="#0a6bb5",
+        dropdown_fg_color="white", dropdown_text_color=TEXTO,
+        dropdown_font=("Segoe UI", 11), command=command,
     )
 
 
 def _titulo(parent, texto, subtitulo=None):
-    ctk.CTkLabel(parent, text=texto, font=("Segoe UI", 19, "bold"),
+    ctk.CTkLabel(parent, text=texto, font=("Segoe UI", 22, "bold"),
                  fg_color="transparent", text_color=TEXTO
                  ).pack(anchor="w", padx=20, pady=(14, 2))
     if subtitulo:
-        ctk.CTkLabel(parent, text=subtitulo, font=("Segoe UI", 10),
+        ctk.CTkLabel(parent, text=subtitulo, font=("Segoe UI", 11),
                      fg_color="transparent", text_color=CINZA
                      ).pack(anchor="w", padx=20, pady=(0, 8))
+
+
+def configurar_estilo_ttk():
+    """Aplica um tema moderno às tabelas (ttk.Treeview) do projeto.
+
+    Usa o tema "clam" (personalizável no Windows) para colorir o cabeçalho e
+    aumentar o espaçamento das linhas, dando um acabamento mais próximo do
+    CustomTkinter às tabelas, que permanecem com o ttk (seleção + rolagem).
+    """
+    estilo = ttk.Style()
+    try:
+        estilo.theme_use("clam")
+    except tk.TclError:
+        pass
+    estilo.configure("Treeview", font=("Segoe UI", 10), rowheight=30,
+                     background="white", fieldbackground="white",
+                     foreground=TEXTO, borderwidth=0)
+    estilo.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"),
+                     background="#0d1b2a", foreground="white", relief="flat",
+                     padding=(8, 6))
+    estilo.map("Treeview.Heading", background=[("active", "#1c2f42")])
+    estilo.map("Treeview",
+               background=[("selected", "#0984e3")],
+               foreground=[("selected", "white")])
 
 
 def tipo_principal(classificacoes):
@@ -153,14 +211,16 @@ def _rotulo_rota(rota):
 
 
 def _rota_do_combo(app, combo):
-    """Retorna o id da rota selecionada num combo que começa com \"Todas\".
+    """Retorna o id da rota selecionada num combo que começa com "Todas".
 
-    Usado pelos filtros das abas Leituras e Eventos (índice 0 = \"Todas\").
+    Usado pelos filtros das abas Leituras e Eventos (índice 0 = "Todas").
+    Trabalha por valor (rótulo), independente de índice.
     """
-    indice = combo.current()
-    if indice <= 0 or indice - 1 >= len(app.rotas):
+    texto = combo.get()
+    if not texto or texto == "Todas":
         return None
-    return app.rotas[indice - 1]["id"]
+    rota = next((r for r in app.rotas if _rotulo_rota(r) == texto), None)
+    return rota["id"] if rota else None
 
 
 def _fmt_num(valor, casas=1):
@@ -219,9 +279,9 @@ class FormDialog(tk.Toplevel):
             tipo = campo.get("tipo", "texto")
             container = None
             if tipo == "combo":
-                widget = ttk.Combobox(form, state="readonly", width=38)
                 opcoes = campo.get("valores", [])
-                widget["values"] = [rotulo for rotulo, _ in opcoes]
+                rotulos = [rotulo for rotulo, _ in opcoes]
+                widget = _combo(form, values=rotulos, width=360)
                 atual = self.valores.get(chave)
                 for rotulo, valor in opcoes:
                     if valor == atual:
@@ -229,7 +289,7 @@ class FormDialog(tk.Toplevel):
                         break
                 else:
                     if opcoes and campo.get("obrigatorio"):
-                        widget.current(0)
+                        widget.set(rotulos[0])
             elif tipo == "arquivo":
                 # Campo somente leitura com botão "Selecionar…" que abre o
                 # seletor de arquivo. O valor salvo é apenas o nome do arquivo
@@ -585,9 +645,8 @@ class LeituraTab(ctk.CTkFrame):
         filtro.pack(anchor="w", padx=20, pady=4)
         tk.Label(filtro, text="Rota:", bg=BG, fg=TEXTO,
                  font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 4))
-        self.combo_rota = ttk.Combobox(filtro, state="readonly", width=32)
+        self.combo_rota = _combo(filtro, width=300, command=lambda _v: self.atualizar())
         self.combo_rota.pack(side="left", padx=(0, 10))
-        self.combo_rota.bind("<<ComboboxSelected>>", lambda _e: self.atualizar())
 
         botoes = tk.Frame(self, bg=BG)
         botoes.pack(anchor="w", padx=20, pady=4)
@@ -615,9 +674,9 @@ class LeituraTab(ctk.CTkFrame):
 
     def atualizar(self):
         nomes = ["Todas"] + [_rotulo_rota(r) for r in self.app.rotas]
-        self.combo_rota["values"] = nomes
-        if self.combo_rota.current() < 0:
-            self.combo_rota.current(0)
+        self.combo_rota.configure(values=nomes)
+        if not self.combo_rota.get():
+            self.combo_rota.set("Todas")
         self.lbl_status.configure(text="Carregando…")
 
         filtro = _rota_do_combo(self.app, self.combo_rota)
@@ -759,16 +818,14 @@ class EventoRiscoTab(ctk.CTkFrame):
         filtro.pack(anchor="w", padx=20, pady=4)
         tk.Label(filtro, text="Rota:", bg=BG, fg=TEXTO,
                  font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 4))
-        self.combo_rota = ttk.Combobox(filtro, state="readonly", width=30)
+        self.combo_rota = _combo(filtro, width=280, command=lambda _v: self.atualizar())
         self.combo_rota.pack(side="left", padx=(0, 10))
-        self.combo_rota.bind("<<ComboboxSelected>>", lambda _e: self.atualizar())
         tk.Label(filtro, text="Tipo:", bg=BG, fg=TEXTO,
                  font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 4))
-        self.combo_tipo = ttk.Combobox(filtro, state="readonly", width=26,
-                                       values=["Todos"] + TIPOS_RISCO)
-        self.combo_tipo.current(0)
+        self.combo_tipo = _combo(filtro, values=["Todos"] + TIPOS_RISCO, width=240,
+                                 command=lambda _v: self.atualizar())
+        self.combo_tipo.set("Todos")
         self.combo_tipo.pack(side="left")
-        self.combo_tipo.bind("<<ComboboxSelected>>", lambda _e: self.atualizar())
 
         botoes = tk.Frame(self, bg=BG)
         botoes.pack(anchor="w", padx=20, pady=4)
@@ -796,9 +853,9 @@ class EventoRiscoTab(ctk.CTkFrame):
 
     def atualizar(self):
         nomes = ["Todas"] + [_rotulo_rota(r) for r in self.app.rotas]
-        self.combo_rota["values"] = nomes
-        if self.combo_rota.current() < 0:
-            self.combo_rota.current(0)
+        self.combo_rota.configure(values=nomes)
+        if not self.combo_rota.get():
+            self.combo_rota.set("Todas")
 
         tipo = self.combo_tipo.get()
         if tipo == "Todos":
@@ -953,33 +1010,43 @@ class EventoRiscoTab(ctk.CTkFrame):
 
 
 # =========================================================================
-# Seção Dados (notebook com as três tabelas)
+# Seção Dados (abas com as três tabelas)
 # =========================================================================
 class DadosTab(ctk.CTkFrame):
 
     def __init__(self, master, app):
         super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
-        self.notebook = ttk.Notebook(self)
-        self.notebook.pack(fill="both", expand=True, padx=5, pady=5)
+        self.tabview = ctk.CTkTabview(self, fg_color=BG, corner_radius=0,
+                                      segmented_button_fg_color=CARD,
+                                      segmented_button_selected_color="#0984e3",
+                                      segmented_button_selected_hover_color="#0a6bb5",
+                                      segmented_button_unselected_hover_color="#eef1f5",
+                                      text_color=TEXTO)
+        self.tabview.pack(fill="both", expand=True, padx=5, pady=5)
 
-        self.rota_tab = RotaTab(self.notebook, app)
-        self.leitura_tab = LeituraTab(self.notebook, app)
-        self.evento_tab = EventoRiscoTab(self.notebook, app)
+        for nome in ("Rotas", "Leituras", "Eventos"):
+            self.tabview.add(nome)
 
-        self.notebook.add(self.rota_tab, text="Rotas")
-        self.notebook.add(self.leitura_tab, text="Leituras")
-        self.notebook.add(self.evento_tab, text="Eventos")
-        self.notebook.bind("<<NotebookTabChanged>>", self._trocar)
+        self.rota_tab = RotaTab(self.tabview.tab("Rotas"), app)
+        self.leitura_tab = LeituraTab(self.tabview.tab("Leituras"), app)
+        self.evento_tab = EventoRiscoTab(self.tabview.tab("Eventos"), app)
+        for aba in (self.rota_tab, self.leitura_tab, self.evento_tab):
+            aba.pack(fill="both", expand=True)
+
+        self.tabview.configure(command=self._trocar)
 
         self._abas = [self.rota_tab, self.leitura_tab, self.evento_tab]
+        self._nomes = ["Rotas", "Leituras", "Eventos"]
         self._carregadas = set()
 
     def _aba_atual(self):
-        indice = self.notebook.index(self.notebook.select())
-        return self._abas[indice]
+        nome = self.tabview.get()
+        if nome in self._nomes:
+            return self._abas[self._nomes.index(nome)]
+        return self._abas[0]
 
-    def _trocar(self, _event):
+    def _trocar(self):
         # Carrega apenas na primeira visita à aba; depois disso, a atualização
         # é feita manualmente pelo botão "Atualizar".
         self.carregar_inicial()
@@ -1756,14 +1823,12 @@ class CompararTab(ctk.CTkFrame):
         selecao.pack(anchor="w", padx=20, pady=6)
         tk.Label(selecao, text="Rota A:", bg=BG, fg=TEXTO,
                  font=("Segoe UI", 10, "bold")).pack(side="left", padx=4)
-        self.combo_a = ttk.Combobox(selecao, state="readonly", width=28)
+        self.combo_a = _combo(selecao, width=260, command=lambda _v: self._marcar_selecao("a"))
         self.combo_a.pack(side="left", padx=4)
-        self.combo_a.bind("<<ComboboxSelected>>", lambda _e: self._marcar_selecao("a"))
         tk.Label(selecao, text="Rota B:", bg=BG, fg=TEXTO,
                  font=("Segoe UI", 10, "bold")).pack(side="left", padx=4)
-        self.combo_b = ttk.Combobox(selecao, state="readonly", width=28)
+        self.combo_b = _combo(selecao, width=260, command=lambda _v: self._marcar_selecao("b"))
         self.combo_b.pack(side="left", padx=4)
-        self.combo_b.bind("<<ComboboxSelected>>", lambda _e: self._marcar_selecao("b"))
         _botao(selecao, "Comparar", "#6c5ce7", self.comparar, width=12).pack(
             side="left", padx=6)
 
@@ -1781,8 +1846,8 @@ class CompararTab(ctk.CTkFrame):
 
     def atualizar(self):
         nomes = [_rotulo_rota(r) for r in self.app.rotas]
-        self.combo_a["values"] = nomes
-        self.combo_b["values"] = nomes
+        self.combo_a.configure(values=nomes)
+        self.combo_b.configure(values=nomes)
         # Preserva a seleção anterior (por id) sempre que possível.
         self._selecionar_por_id(self.combo_a, self._ida, 0)
         self._selecionar_por_id(self.combo_b, self._idb, 1)
@@ -1797,18 +1862,18 @@ class CompararTab(ctk.CTkFrame):
 
     def _selecionar_por_id(self, combo, rota_id, padrao):
         if rota_id is not None:
-            for indice, rota in enumerate(self.app.rotas):
+            for rota in self.app.rotas:
                 if rota["id"] == rota_id:
-                    combo.current(indice)
+                    combo.set(_rotulo_rota(rota))
                     return
         if self.app.rotas:
-            combo.current(padrao if padrao < len(self.app.rotas) else 0)
+            indice = padrao if padrao < len(self.app.rotas) else 0
+            combo.set(_rotulo_rota(self.app.rotas[indice]))
 
     def _rota_id(self, combo):
-        indice = combo.current()
-        if indice < 0 or indice >= len(self.app.rotas):
-            return None
-        return self.app.rotas[indice]["id"]
+        texto = combo.get()
+        rota = next((r for r in self.app.rotas if _rotulo_rota(r) == texto), None)
+        return rota["id"] if rota else None
 
     def comparar(self):
         ida = self._rota_id(self.combo_a)
@@ -1942,11 +2007,12 @@ class MapaTab(ctk.CTkFrame):
 
         for lat, lng, props in eventos:
             tipo = props.get("classificacao") or "Evento"
+            cor = CORES_TIPO.get(tipo, "#636e72")
+            # Pontos coloridos pequenos, sem texto (muitos rótulos empilham).
             self.mapa.set_marker(
-                lat, lng, text=tipo,
-                marker_color_circle=CORES_TIPO.get(tipo, "#636e72"),
-                marker_color_outside="white",
-                text_color="#2d3436",
+                lat, lng,
+                marker_color_circle=cor,
+                marker_color_outside=cor,
             )
 
         self.lbl_status.configure(

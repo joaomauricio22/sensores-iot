@@ -27,7 +27,9 @@ from tabs import (
     MapaTab,
     SensorTab,
     TEXTO,
+    _combo,
     _rotulo_rota,
+    configurar_estilo_ttk,
 )
 
 COR_SIDEBAR = "#2d3436"
@@ -190,31 +192,29 @@ class App:
         self.filtro_rota = ctk.CTkFrame(self.filtros, fg_color="transparent")
         self.filtro_rota.pack(side="left")
         tk.Label(self.filtro_rota, text="Rota em análise:",
-                 font=("Segoe UI", 10, "bold"), bg=BG, fg=TEXTO
+                 font=("Segoe UI", 11, "bold"), bg=BG, fg=TEXTO
                  ).pack(side="left", padx=(15, 6))
-        self.combo_rota = ttk.Combobox(self.filtro_rota, state="readonly", width=38)
+        self.combo_rota = _combo(self.filtro_rota, width=340, command=self._trocar_rota)
         self.combo_rota.pack(side="left")
-        self.combo_rota.bind("<<ComboboxSelected>>", self._trocar_rota)
 
         self.filtro_grafico = ctk.CTkFrame(self.filtros, fg_color="transparent")
         self.filtro_grafico.pack(side="left")
-        tk.Label(self.filtro_grafico, text="Painel:", font=("Segoe UI", 10, "bold"),
+        tk.Label(self.filtro_grafico, text="Painel:", font=("Segoe UI", 11, "bold"),
                  bg=BG, fg=TEXTO).pack(side="left", padx=(16, 6))
-        self.combo_painel = ttk.Combobox(
-            self.filtro_grafico, state="readonly", width=13,
-            values=["Todos", "Velocidade", "Força G", "RPM"],
+        self.combo_painel = _combo(
+            self.filtro_grafico, values=["Todos", "Velocidade", "Força G", "RPM"],
+            width=150, command=self._trocar_painel,
         )
-        self.combo_painel.current(0)
+        self.combo_painel.set("Todos")
         self.combo_painel.pack(side="left")
-        self.combo_painel.bind("<<ComboboxSelected>>", self._trocar_painel)
 
-        self.lbl_status = tk.Label(topo, text="", font=("Segoe UI", 9),
+        self.lbl_status = tk.Label(topo, text="", font=("Segoe UI", 10),
                                    bg=BG, fg=CINZA)
         self.lbl_status.pack(side="right", padx=(0, 15))
         self.btn_reconectar = ctk.CTkButton(
             topo, text="Tentar novamente", font=("Segoe UI", 11, "bold"),
             fg_color=COR_ATIVO, hover_color="#0a6bb5", text_color="white",
-            corner_radius=6, height=28, command=self.recarregar_rotas,
+            corner_radius=6, height=30, command=self.recarregar_rotas,
         )
         self.btn_reconectar.pack(side="right", padx=(0, 6))
         self.btn_reconectar.pack_forget()
@@ -281,9 +281,9 @@ class App:
         elif chave != "dados" and hasattr(secao, "atualizar"):
             secao.atualizar()
 
-    def _trocar_painel(self, _event):
+    def _trocar_painel(self, valor):
         """Aplica a seleção do seletor "Painel" ao gráfico da seção Gráfico."""
-        self.secoes["grafico"].definir_modo(self.combo_painel.get())
+        self.secoes["grafico"].definir_modo(valor)
 
     # ------------------------------------------------------------------ #
     # Rotas / seleção global
@@ -301,7 +301,7 @@ class App:
         self.rotas = resp.json()
         self._marcar_online(len(self.rotas))
         nomes = [_rotulo_rota(r) for r in self.rotas]
-        self.combo_rota["values"] = nomes
+        self.combo_rota.configure(values=nomes)
 
         if selecionar is not None and any(r["id"] == selecionar for r in self.rotas):
             self.definir_rota(selecionar)
@@ -361,21 +361,17 @@ class App:
 
     def definir_rota(self, rota_id):
         self.rota_atual_id = rota_id
-        for indice, rota in enumerate(self.rotas):
-            if rota["id"] == rota_id:
-                self.combo_rota.current(indice)
-                break
+        rota = next((r for r in self.rotas if r["id"] == rota_id), None)
+        if rota:
+            self.combo_rota.set(_rotulo_rota(rota))
         else:
             self.combo_rota.set("")
             self.rota_atual_id = None
         self.refresh_detalhes()
 
-    def _trocar_rota(self, _event):
-        indice = self.combo_rota.current()
-        if indice < 0 or indice >= len(self.rotas):
-            self.rota_atual_id = None
-        else:
-            self.rota_atual_id = self.rotas[indice]["id"]
+    def _trocar_rota(self, valor):
+        rota = next((r for r in self.rotas if _rotulo_rota(r) == valor), None)
+        self.rota_atual_id = rota["id"] if rota else None
         self.refresh_detalhes()
 
     def refresh_detalhes(self):
@@ -425,6 +421,7 @@ def main():
     ctk.set_appearance_mode("light")
     ctk.set_default_color_theme("blue")
     root = ctk.CTk()
+    configurar_estilo_ttk()
     root.withdraw()
     aplicar_icone(root)
     splash = Splash(root, os.path.join(ASSETS, "sentinela_logo.png"))
@@ -442,6 +439,10 @@ def main():
     def finalizar():
         splash.destroy()
         root.deiconify()
+        try:
+            root.state("zoomed")  # abre maximizado (Windows)
+        except tk.TclError:
+            pass
         root.lift()
         root.focus_force()
 
