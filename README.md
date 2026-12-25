@@ -14,7 +14,8 @@ velocidade, RPM excessivo e acelerador brusco), com **score de segurança** do c
 ```
 Trabalho_PAV/
 ├── README.md               # Este documento
-├── iniciar_sentinela.cmd   # Inicia tudo com um clique (Docker + API + interface)
+├── iniciar_sentinela.cmd   # Inicia tudo (Docker + API + interface)
+├── iniciar_sentinela.vbs   # Roda o .cmd em segundo plano (sem janela de terminal)
 ├── criar_atalho.ps1        # Cria o atalho "Sentinela" na Área de Trabalho
 ├── projeto_api/            # Modelos, API, análise e Docker
 │   ├── entities/           # Classes de modelo (SQLAlchemy)
@@ -209,8 +210,10 @@ powershell -ExecutionPolicy Bypass -File criar_atalho.ps1
 ```
 
 Isso cria o atalho **"Sentinela"** na Área de Trabalho. A partir daí, **dois cliques**
-bastam: o `iniciar_sentinela.cmd` abre o Docker Desktop (se preciso), sobe banco + API,
-aguarda a API responder e abre a interface — sem digitar nenhum comando.
+bastam, **sem abrir janela de terminal**: o `iniciar_sentinela.vbs` executa o
+`iniciar_sentinela.cmd` em segundo plano, que abre o Docker Desktop (se preciso),
+sobe banco + API, aguarda a API responder e abre a interface. Se algo falhar, uma
+caixa de mensagem aponta o log em `logs/iniciar_sentinela.log`.
 
 > Para não precisar abrir o Docker manualmente, ative em **Docker Desktop →
 > Settings → General → "Start Docker Desktop when you sign in"**. Os containers têm

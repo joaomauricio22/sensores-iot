@@ -1,18 +1,16 @@
 @echo off
 rem ===========================================================================
-rem  Sentinela — Inicialização com um clique
-rem  Abre o Docker Desktop (se preciso), sobe banco + API e abre a interface.
-rem  Nenhum comando precisa ser digitado manualmente.
+rem  Sentinela — Inicialização (sem digitar comandos)
+rem  Abre o Docker (se preciso), sobe banco + API e abre a interface.
+rem  Progresso e erros são gravados em logs\iniciar_sentinela.log.
+rem  Pode ser executado diretamente ou, para não exibir janela, pelo
+rem  iniciar_sentinela.vbs (atalho "Sentinela" na Área de Trabalho).
 rem ===========================================================================
 setlocal
-title Sentinela — Inicializacao
-cd /d "%~dp0"
-
-echo.
-echo  ==========================================
-echo    SENTINELA - iniciando servicos
-echo  ==========================================
-echo.
+set "RAIZ=%~dp0"
+set "LOG=%RAIZ%logs\iniciar_sentinela.log"
+if not exist "%RAIZ%logs" mkdir "%RAIZ%logs" 2>nul
+> "%LOG%" echo %date% %time% — iniciando Sentinela
 
 rem --- 1) Docker Desktop rodando? -------------------------------------------
 docker info >nul 2>&1
@@ -22,63 +20,57 @@ set "DOCKER_EXE=%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
 if not exist "%DOCKER_EXE%" set "DOCKER_EXE=%LOCALAPPDATA%\Docker\Docker Desktop.exe"
 
 if exist "%DOCKER_EXE%" (
-    echo  Abrindo o Docker Desktop...
+    >> "%LOG%" echo Abrindo o Docker Desktop...
     start "" "%DOCKER_EXE%"
 ) else (
-    echo  [ERRO] Docker Desktop nao encontrado. Instale o Docker e tente novamente.
-    pause
+    >> "%LOG%" echo ERRO: Docker Desktop nao encontrado. Instale o Docker.
     exit /b 1
 )
 
-echo  Aguardando o Docker ficar pronto...
+>> "%LOG%" echo Aguardando o Docker ficar pronto...
 for /l %%i in (1,1,90) do (
     docker info >nul 2>&1
     if not errorlevel 1 goto docker_ok
     timeout /t 2 /nobreak >nul
 )
-echo  [AVISO] O Docker nao ficou pronto a tempo. Verifique e rode de novo.
-pause
+>> "%LOG%" echo ERRO: o Docker nao ficou pronto a tempo.
 exit /b 1
 
 :docker_ok
-echo  Docker: OK
+>> "%LOG%" echo Docker: OK
 
 rem --- 2) Sobe banco + API (idempotente) ------------------------------------
-echo  Subindo banco e API...
-cd /d "%~dp0projeto_api"
-docker compose up -d
+>> "%LOG%" echo Subindo banco e API...
+cd /d "%RAIZ%projeto_api"
+docker compose up -d >> "%LOG%" 2>&1
 if errorlevel 1 (
-    echo  [ERRO] Falha ao subir os containers.
-    pause
+    >> "%LOG%" echo ERRO: falha ao subir os containers.
     exit /b 1
 )
 
 rem --- 3) Aguarda a API responder 200 ---------------------------------------
-echo  Aguardando a API responder...
+>> "%LOG%" echo Aguardando a API responder...
 for /l %%i in (1,1,90) do (
     curl.exe -f -s -o nul http://localhost:8080/telemetria/rotas 2>nul
     if not errorlevel 1 goto api_ok
     timeout /t 2 /nobreak >nul
 )
-echo  [AVISO] A API nao respondeu a tempo. Verifique os logs do Docker.
-pause
+>> "%LOG%" echo ERRO: a API nao respondeu a tempo. Veja: docker compose logs api
 exit /b 1
 
 :api_ok
-echo  API: OK
+>> "%LOG%" echo API: OK
 
 rem --- 4) Abre a interface (sem janela de console) --------------------------
-cd /d "%~dp0projeto_interface"
-echo  Abrindo a interface...
-where pythonw >nul 2>&1
-if errorlevel 1 (
-    start "" python main.py
-) else (
-    start "" pythonw main.py
+cd /d "%RAIZ%projeto_interface"
+set "PYW="
+for /f "delims=" %%P in ('where python 2^>nul') do (
+    if exist "%%~dpPpythonw.exe" set "PYW=%%~dpPpythonw.exe"
 )
-
-echo.
-echo  Pronto! O Sentinela abriu em uma janela separada.
-echo  (Esta janela pode ser fechada.)
-timeout /t 3 /nobreak >nul
+if defined PYW (
+    start "" "%PYW%" main.py
+) else (
+    start "" python main.py
+)
+>> "%LOG%" echo Interface iniciada.
 exit /b 0
