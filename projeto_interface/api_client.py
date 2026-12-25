@@ -148,6 +148,11 @@ class ApiClient:
             self._url("rotas", extra="comparar"), json={"rota_ids": rota_ids}
         )
 
+    def trajeto_rota(self, rota_id):
+        return self._get(
+            self._url("rotas", rota_id, "trajeto"), timeout=self.TIMEOUT_ANALISE
+        )
+
     # ---- Leituras ------------------------------------------------------ #
     def list_leituras(self, rota_id=None):
         params = {}

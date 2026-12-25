@@ -13,9 +13,11 @@ import tkinter as tk
 from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 
+import customtkinter as ctk
 import requests
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
+from tkintermapview import TkinterMapView
 
 from api_client import extract_error, mensagem_conexao
 from relatorio import PASTA_RELATORIOS, gerar_relatorio, nome_arquivo
@@ -53,20 +55,31 @@ CANAIS_ESPECIAIS = ["geral", "forca_g", "multivariado"]
 # =========================================================================
 # Funções auxiliares
 # =========================================================================
+def _escurecer(hex_cor, fator=0.82):
+    """Escurece uma cor hexadecimal (usada para o efeito de hover dos botões)."""
+    h = hex_cor.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return "#{:02x}{:02x}{:02x}".format(int(r * fator), int(g * fator), int(b * fator))
+
+
 def _botao(parent, texto, cor, comando, width=18):
-    return tk.Button(
-        parent, text=texto, command=comando, font=("Segoe UI", 10, "bold"),
-        bg=cor, fg="white", activebackground=cor, activeforeground="white",
-        relief="flat", cursor="hand2", width=width, height=1, bd=0,
+    # ``width`` é mantido por compatibilidade com as chamadas existentes, mas o
+    # CTkButton ajusta o tamanho automaticamente ao texto (largura em pixels).
+    return ctk.CTkButton(
+        parent, text=texto, command=comando, font=("Segoe UI", 11, "bold"),
+        fg_color=cor, hover_color=_escurecer(cor), text_color="white",
+        corner_radius=6, height=32,
     )
 
 
 def _titulo(parent, texto, subtitulo=None):
-    tk.Label(parent, text=texto, font=("Segoe UI", 19, "bold"),
-             bg=BG, fg=TEXTO).pack(anchor="w", padx=20, pady=(14, 2))
+    ctk.CTkLabel(parent, text=texto, font=("Segoe UI", 19, "bold"),
+                 fg_color="transparent", text_color=TEXTO
+                 ).pack(anchor="w", padx=20, pady=(14, 2))
     if subtitulo:
-        tk.Label(parent, text=subtitulo, font=("Segoe UI", 10),
-                 bg=BG, fg=CINZA).pack(anchor="w", padx=20, pady=(0, 8))
+        ctk.CTkLabel(parent, text=subtitulo, font=("Segoe UI", 10),
+                     fg_color="transparent", text_color=CINZA
+                     ).pack(anchor="w", padx=20, pady=(0, 8))
 
 
 def tipo_principal(classificacoes):
@@ -330,10 +343,10 @@ class FormDialog(tk.Toplevel):
 # =========================================================================
 # Dados → Rotas
 # =========================================================================
-class RotaTab(tk.Frame):
+class RotaTab(ctk.CTkFrame):
 
     def __init__(self, master, app):
-        super().__init__(master, bg=BG)
+        super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self.rotas = []
         self.tree = None
@@ -542,7 +555,7 @@ class RotaTab(tk.Frame):
 # =========================================================================
 # Dados → Leituras
 # =========================================================================
-class LeituraTab(tk.Frame):
+class LeituraTab(ctk.CTkFrame):
 
     CAMPOS_NUMEROS = [
         ("velocidade", "Velocidade (km/h)"),
@@ -556,7 +569,7 @@ class LeituraTab(tk.Frame):
     ]
 
     def __init__(self, master, app):
-        super().__init__(master, bg=BG)
+        super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self.leituras = []
         self.tree = None
@@ -724,10 +737,10 @@ class LeituraTab(tk.Frame):
 # =========================================================================
 # Dados → Eventos de risco
 # =========================================================================
-class EventoRiscoTab(tk.Frame):
+class EventoRiscoTab(ctk.CTkFrame):
 
     def __init__(self, master, app):
-        super().__init__(master, bg=BG)
+        super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self.eventos = []
         self.leituras = []
@@ -942,10 +955,10 @@ class EventoRiscoTab(tk.Frame):
 # =========================================================================
 # Seção Dados (notebook com as três tabelas)
 # =========================================================================
-class DadosTab(tk.Frame):
+class DadosTab(ctk.CTkFrame):
 
     def __init__(self, master, app):
-        super().__init__(master, bg=BG)
+        super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=5, pady=5)
@@ -992,10 +1005,10 @@ class DadosTab(tk.Frame):
 # =========================================================================
 # Visão Geral (dashboard + score + exportação)
 # =========================================================================
-class DashboardTab(tk.Frame):
+class DashboardTab(ctk.CTkFrame):
 
     def __init__(self, master, app):
-        super().__init__(master, bg=BG)
+        super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self.resumo = None
         self.eventos = []
@@ -1209,14 +1222,14 @@ class DashboardTab(tk.Frame):
 # =========================================================================
 # Gráfico (velocidade + Força G + RPM, com limiares do JSON e tooltip)
 # =========================================================================
-class GraficoTab(tk.Frame):
+class GraficoTab(ctk.CTkFrame):
 
     # Rótulo do seletor "Painel" -> modo interno de desenho.
     MODOS = {"Todos": "todos", "Velocidade": "velocidade",
              "Força G": "forca_g", "RPM": "rpm"}
 
     def __init__(self, master, app):
-        super().__init__(master, bg=BG)
+        super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self._pontos = []
         self._dados = None       # (nome, pontos, limiares) em cache p/ trocar painel sem HTTP
@@ -1446,10 +1459,10 @@ class GraficoTab(tk.Frame):
 # =========================================================================
 # Análise por Sensor
 # =========================================================================
-class SensorTab(tk.Frame):
+class SensorTab(ctk.CTkFrame):
 
     def __init__(self, master, app):
-        super().__init__(master, bg=BG)
+        super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self.figure = Figure(figsize=(7.0, 3.4), dpi=100, facecolor=BG)
         self.ax = self.figure.add_subplot(111)
@@ -1723,10 +1736,10 @@ class SensorTab(tk.Frame):
 # =========================================================================
 # Comparar
 # =========================================================================
-class CompararTab(tk.Frame):
+class CompararTab(ctk.CTkFrame):
 
     def __init__(self, master, app):
-        super().__init__(master, bg=BG)
+        super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self.tree = None
         self._ida = None
@@ -1842,3 +1855,114 @@ class CompararTab(tk.Frame):
             f"({max(rotas[0]['score'], rotas[1]['score'])} vs "
             f"{min(rotas[0]['score'], rotas[1]['score'])}).",
         )
+
+
+# =========================================================================
+# Mapa (trajeto + eventos de risco, OpenStreetMap)
+# =========================================================================
+class MapaTab(ctk.CTkFrame):
+
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=BG, corner_radius=0)
+        self.app = app
+        self._build()
+
+    def _build(self):
+        _titulo(self, "Mapa da Rota",
+                "Trajeto percorrido e eventos de risco (OpenStreetMap).")
+        self.lbl_status = tk.Label(self, text="", bg=BG, fg=CINZA,
+                                   font=("Segoe UI", 9))
+        self.lbl_status.pack(anchor="w", padx=20)
+
+        self.mapa = TkinterMapView(self, corner_radius=8)
+        self.mapa.pack(fill="both", expand=True, padx=20, pady=(5, 2))
+
+        tk.Label(self, text="© OpenStreetMap contributors", bg=BG, fg=CINZA,
+                 font=("Segoe UI", 8)).pack(anchor="e", padx=20, pady=(0, 8))
+
+    def atualizar(self):
+        rota_id = self.app.rota_atual_id
+        self.mapa.delete_all_path()
+        self.mapa.delete_all_marker()
+
+        if not rota_id:
+            self.lbl_status.configure(
+                text=(
+                    "Nenhuma rota cadastrada. Importe um CSV em Dados → Rotas."
+                    if not self.app.rotas else "Selecione uma rota na barra superior."
+                )
+            )
+            return
+
+        self.lbl_status.configure(text="Carregando trajeto…")
+
+        def carregar():
+            resp = self.app.api.trajeto_rota(rota_id)
+            return rota_id, resp
+
+        self.app.carregar_async(carregar, self._render)
+
+    def _render(self, resultado):
+        if isinstance(resultado, dict) and "__erro__" in resultado:
+            self.lbl_status.configure(text="Erro ao carregar o trajeto.")
+            return
+        rota_id, resp = resultado
+        if rota_id != self.app.rota_atual_id:
+            return
+        if resp.status_code != 200:
+            self.lbl_status.configure(text=extract_error(resp))
+            return
+
+        dados = resp.json()
+        coords = []   # (lat, lng) do trajeto
+        eventos = []  # (lat, lng, propriedades)
+
+        for feature in dados.get("features", []):
+            geometria = feature["geometry"]
+            if geometria["type"] == "LineString":
+                # GeoJSON usa [lng, lat]; o tkintermapview espera (lat, lng).
+                coords = [(lat, lng) for lng, lat in geometria["coordinates"]]
+            elif geometria["type"] == "Point" and feature["properties"].get("tipo") == "evento":
+                lng, lat = geometria["coordinates"]
+                eventos.append((lat, lng, feature["properties"]))
+
+        if not coords:
+            self.lbl_status.configure(
+                text="Esta rota não possui GPS para exibir o mapa."
+            )
+            return
+
+        if len(coords) > 1:
+            self.mapa.set_path(coords, color="#0984e3", width=3)
+
+        self._enquadrar(coords)
+
+        for lat, lng, props in eventos:
+            tipo = props.get("classificacao") or "Evento"
+            self.mapa.set_marker(
+                lat, lng, text=tipo,
+                marker_color_circle=CORES_TIPO.get(tipo, "#636e72"),
+                marker_color_outside="white",
+                text_color="#2d3436",
+            )
+
+        self.lbl_status.configure(
+            text=f"{len(coords)} ponto(s) • {len(eventos)} evento(s) de risco no trajeto"
+        )
+
+    def _enquadrar(self, coords):
+        """Ajusta o mapa para enquadrar todo o trajeto (com margem)."""
+        lats = [c[0] for c in coords]
+        lngs = [c[1] for c in coords]
+        margem = max((max(lats) - min(lats)), (max(lngs) - min(lngs))) * 0.15 or 0.005
+        try:
+            self.mapa.fit_bounding_box(
+                (max(lats) + margem, min(lngs) - margem),
+                (min(lats) - margem, max(lngs) + margem),
+            )
+        except Exception:
+            # Fallback: centraliza no ponto médio do trajeto.
+            self.mapa.set_position(
+                sum(lats) / len(lats), sum(lngs) / len(lngs)
+            )
+            self.mapa.set_zoom(14)

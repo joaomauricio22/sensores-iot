@@ -12,6 +12,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+import customtkinter as ctk
 import requests
 
 from api_client import ApiClient, mensagem_conexao
@@ -23,6 +24,7 @@ from tabs import (
     DadosTab,
     DashboardTab,
     GraficoTab,
+    MapaTab,
     SensorTab,
     TEXTO,
     _rotulo_rota,
@@ -97,7 +99,7 @@ class App:
         self.secao_atual = None
 
         self.root.title("Sentinela — Telemetria e Segurança Veicular")
-        self.root.configure(bg=BG)
+        self.root.configure(fg_color=BG)
         self.__centralizar(1280, 800)
 
         # Fila usada para entregar, na thread principal, os resultados das
@@ -132,7 +134,8 @@ class App:
     # Construção da interface
     # ------------------------------------------------------------------ #
     def _construir(self):
-        self.sidebar = tk.Frame(self.root, bg=COR_SIDEBAR, width=200)
+        self.sidebar = ctk.CTkFrame(self.root, fg_color=COR_SIDEBAR, width=200,
+                                    corner_radius=0)
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
 
@@ -156,12 +159,13 @@ class App:
             ("grafico", "Gráfico"),
             ("sensores", "Sensores"),
             ("comparar", "Comparar"),
+            ("mapa", "Mapa"),
         ]:
-            botao = tk.Button(
-                self.sidebar, text=rotulo, anchor="w", padx=18,
-                font=("Segoe UI", 11, "bold"), bg=COR_SIDEBAR, fg="white",
-                activebackground=COR_ATIVO, activeforeground="white",
-                relief="flat", bd=0, cursor="hand2",
+            botao = ctk.CTkButton(
+                self.sidebar, text=rotulo, anchor="w",
+                font=("Segoe UI", 12, "bold"), fg_color=COR_SIDEBAR,
+                hover_color=COR_HOVER, text_color="white",
+                corner_radius=0, height=40,
                 command=lambda c=chave: self.mostrar(c),
             )
             botao.pack(fill="x", pady=1)
@@ -171,18 +175,19 @@ class App:
                  font=("Segoe UI", 8), bg=COR_SIDEBAR, fg="#636e72",
                  wraplength=180, justify="left").pack(side="bottom", padx=12, pady=12)
 
-        self.area = tk.Frame(self.root, bg=BG)
+        self.area = ctk.CTkFrame(self.root, fg_color=BG, corner_radius=0)
         self.area.pack(side="left", fill="both", expand=True)
 
-        topo = tk.Frame(self.area, bg=BG, highlightbackground=BORDA, highlightthickness=1)
+        topo = ctk.CTkFrame(self.area, fg_color=BG, corner_radius=0,
+                            border_width=1, border_color=BORDA)
         topo.pack(fill="x")
 
         # Container dos seletores da barra superior. Cada um é mostrado/ocultado
         # conforme a seção ativa (sem alterar a ordem do pack dos demais itens).
-        self.filtros = tk.Frame(topo, bg=BG)
+        self.filtros = ctk.CTkFrame(topo, fg_color="transparent")
         self.filtros.pack(side="left", pady=8)
 
-        self.filtro_rota = tk.Frame(self.filtros, bg=BG)
+        self.filtro_rota = ctk.CTkFrame(self.filtros, fg_color="transparent")
         self.filtro_rota.pack(side="left")
         tk.Label(self.filtro_rota, text="Rota em análise:",
                  font=("Segoe UI", 10, "bold"), bg=BG, fg=TEXTO
@@ -191,7 +196,7 @@ class App:
         self.combo_rota.pack(side="left")
         self.combo_rota.bind("<<ComboboxSelected>>", self._trocar_rota)
 
-        self.filtro_grafico = tk.Frame(self.filtros, bg=BG)
+        self.filtro_grafico = ctk.CTkFrame(self.filtros, fg_color="transparent")
         self.filtro_grafico.pack(side="left")
         tk.Label(self.filtro_grafico, text="Painel:", font=("Segoe UI", 10, "bold"),
                  bg=BG, fg=TEXTO).pack(side="left", padx=(16, 6))
@@ -206,16 +211,15 @@ class App:
         self.lbl_status = tk.Label(topo, text="", font=("Segoe UI", 9),
                                    bg=BG, fg=CINZA)
         self.lbl_status.pack(side="right", padx=(0, 15))
-        self.btn_reconectar = tk.Button(
-            topo, text="Tentar novamente", font=("Segoe UI", 9, "bold"),
-            bg=COR_ATIVO, fg="white", relief="flat", bd=0, cursor="hand2",
-            activebackground="#0a6bb5", activeforeground="white",
-            command=self.recarregar_rotas,
+        self.btn_reconectar = ctk.CTkButton(
+            topo, text="Tentar novamente", font=("Segoe UI", 11, "bold"),
+            fg_color=COR_ATIVO, hover_color="#0a6bb5", text_color="white",
+            corner_radius=6, height=28, command=self.recarregar_rotas,
         )
         self.btn_reconectar.pack(side="right", padx=(0, 6))
         self.btn_reconectar.pack_forget()
 
-        self.conteudo = tk.Frame(self.area, bg=BG)
+        self.conteudo = ctk.CTkFrame(self.area, fg_color="transparent", corner_radius=0)
         self.conteudo.pack(fill="both", expand=True)
 
         self.secoes = {
@@ -224,6 +228,7 @@ class App:
             "grafico": GraficoTab(self.conteudo, self),
             "sensores": SensorTab(self.conteudo, self),
             "comparar": CompararTab(self.conteudo, self),
+            "mapa": MapaTab(self.conteudo, self),
         }
         for secao in self.secoes.values():
             self._aplicar_marca_dagua(secao)
@@ -253,7 +258,7 @@ class App:
                 secao.pack_forget()
 
         for nome, botao in self.botoes.items():
-            botao.configure(bg=COR_ATIVO if nome == chave else COR_SIDEBAR)
+            botao.configure(fg_color=COR_ATIVO if nome == chave else COR_SIDEBAR)
 
         self.secao_atual = chave
         secao = self.secoes[chave]
@@ -378,6 +383,7 @@ class App:
         self.secoes["visao"].atualizar()
         self.secoes["grafico"].plotar()
         self.secoes["sensores"].atualizar()
+        self.secoes["mapa"].atualizar()
 
     def carregar_async(self, funcao, ao_concluir):
         """Executa `funcao()` em uma thread e entrega o resultado na thread principal.
@@ -416,7 +422,9 @@ class App:
 
 
 def main():
-    root = tk.Tk()
+    ctk.set_appearance_mode("light")
+    ctk.set_default_color_theme("blue")
+    root = ctk.CTk()
     root.withdraw()
     aplicar_icone(root)
     splash = Splash(root, os.path.join(ASSETS, "sentinela_logo.png"))
