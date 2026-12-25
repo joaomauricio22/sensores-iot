@@ -151,9 +151,24 @@ class RotaResumo(MethodResource, Resource):
             abort(500, message="Erro interno do servidor.")
 
 
+class RotaTrajeto(MethodResource, Resource):
+    """Retorna o trajeto (GeoJSON) e os eventos de risco da rota."""
+
+    def __init__(self):
+        self.__analise = AnaliseService()
+
+    def get(self, rota_id):
+        try:
+            dados = self.__analise.trajeto_rota(rota_id)
+            if dados is None:
+                abort(404, message="Rota não encontrada.")
+            return dados, 200
+        except OperationalError:
+            abort(500, message="Erro interno do servidor.")
+
+
 class RotaComparar(MethodResource, Resource):
     """Compara o resumo de duas ou mais rotas."""
-
     def __init__(self):
         self.__analise = AnaliseService()
 

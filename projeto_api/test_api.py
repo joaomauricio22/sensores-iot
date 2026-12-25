@@ -217,6 +217,38 @@ def main():
             show("total_eventos consistente com eventos_por_tipo",
                  resumo.get("total_eventos", -1) == sum(resumo.get("eventos_por_tipo", {}).values()),
                  str(resumo.get("total_eventos")))
+
+            # Trajeto (GeoJSON): linha com o trajeto + pontos de evento.
+            r = requests.get(f"{BASE}/rotas/{rota_csv_id}/trajeto")
+            show("GET trajeto (200, FeatureCollection)",
+                 r.status_code == 200 and r.json().get("type") == "FeatureCollection",
+                 f"{r.status_code}")
+            if r.status_code == 200:
+                tj = r.json()
+                linha = next(
+                    (f for f in tj["features"]
+                     if f["geometry"]["type"] == "LineString"), None)
+                eventos_tj = [
+                    f for f in tj["features"]
+                    if f["geometry"]["type"] == "Point" and f["properties"].get("tipo") == "evento"
+                ]
+                show("trajeto é LineString com 11 pontos",
+                     linha is not None and len(linha["geometry"]["coordinates"]) == 11,
+                     str(len(linha["geometry"]["coordinates"]) if linha else 0))
+                show("trajeto traz eventos como pontos",
+                     len(eventos_tj) >= 1 and "classificacao" in eventos_tj[0]["properties"],
+                     f"{len(eventos_tj)} eventos")
+                show("trajeto usa ordem [lon, lat]",
+                     linha is not None
+                     and abs(linha["geometry"]["coordinates"][0][0] - (-43.284300)) < 1e-6
+                     and abs(linha["geometry"]["coordinates"][0][1] - (-22.588833)) < 1e-6,
+                     str(linha["geometry"]["coordinates"][0] if linha else None))
+                show("trajeto informa total_pontos",
+                     tj.get("total_pontos") == 11, str(tj.get("total_pontos")))
+
+            r = requests.get(f"{BASE}/rotas/999999/trajeto")
+            show("GET trajeto rota inexistente (404)", r.status_code == 404, f"{r.status_code}")
+
             r = requests.post(f"{BASE}/rotas/comparar",
                               json={"rota_ids": [rota_csv_id, rota_id]})
             show("POST comparar rotas (200)",

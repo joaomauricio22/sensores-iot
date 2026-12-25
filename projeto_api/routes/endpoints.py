@@ -9,6 +9,7 @@ from controllers.RotaController import (
     RotaItem,
     RotaList,
     RotaResumo,
+    RotaTrajeto,
 )
 
 
@@ -21,6 +22,7 @@ def initialize_endpoints(api):
     api.add_resource(RotaAnalisar, "/rotas/<int:rota_id>/analisar")
     api.add_resource(RotaGrafico, "/rotas/<int:rota_id>/grafico")
     api.add_resource(RotaResumo, "/rotas/<int:rota_id>/resumo")
+    api.add_resource(RotaTrajeto, "/rotas/<int:rota_id>/trajeto")
 
     api.add_resource(LeituraList, "/leituras")
     api.add_resource(LeituraItem, "/leituras/<int:leitura_id>")

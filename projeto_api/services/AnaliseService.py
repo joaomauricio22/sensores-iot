@@ -186,6 +186,74 @@ class AnaliseService:
 
         return {"rota_id": rota_id, "nome": rota.nome, "pontos": pontos}
 
+    def trajeto_rota(self, rota_id: int):
+        """Retorna o trajeto da rota em GeoJSON (linha) e os eventos de risco.
+
+        Estrutura retornada (GeoJSON FeatureCollection):
+          - uma ``LineString`` com o trajeto, ordenado por data/hora;
+          - um ``Point`` por evento de risco (classificação, método, canal,
+            data/hora e descrição), posicionado nas coordenadas da leitura.
+
+        Leituras sem GPS (latitude/longitude nulas) são ignoradas, assim como
+        eventos cuja leitura não tenha coordenadas.
+        """
+        rota = self.__rota_repository.get_by_id(rota_id)
+        if not rota:
+            return None
+
+        # Garante que a análise foi executada (idempotente).
+        self.analisar_rota(rota_id)
+
+        leituras = self.__leitura_repository.get_by_rota(rota_id)
+        eventos = self.__evento_repository.get_by_rota(rota_id)
+
+        # Mapa leitura_id -> leitura, para obter as coordenadas de cada evento.
+        por_id = {l.id: l for l in leituras}
+
+        coordenadas = [
+            [l.longitude, l.latitude]
+            for l in leituras
+            if l.latitude is not None and l.longitude is not None
+        ]
+
+        features = []
+        if coordenadas:
+            features.append({
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": coordenadas},
+                "properties": {"tipo": "trajeto"},
+            })
+
+        for evento in eventos:
+            leitura = por_id.get(evento.leitura_id)
+            if not leitura or leitura.latitude is None or leitura.longitude is None:
+                continue
+            features.append({
+                "type": "Feature",
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [leitura.longitude, leitura.latitude],
+                },
+                "properties": {
+                    "tipo": "evento",
+                    "evento_id": evento.id,
+                    "classificacao": evento.classificacao,
+                    "metodo": evento.metodo,
+                    "canal": evento.canal,
+                    "data_hora": evento.data_hora.isoformat() if evento.data_hora else None,
+                    "descricao": evento.descricao,
+                },
+            })
+
+        return {
+            "type": "FeatureCollection",
+            "rota_id": rota_id,
+            "nome": rota.nome,
+            "total_pontos": len(coordenadas),
+            "total_eventos": len(eventos),
+            "features": features,
+        }
+
     def resumo_rota(self, rota_id: int):
         """Calcula o resumo (dashboard) e o score de segurança da rota."""
         rota = self.__rota_repository.get_by_id(rota_id)
