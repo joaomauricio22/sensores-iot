@@ -2,7 +2,13 @@
 
 Encapsula a comunicação com a API REST usando a biblioteca `requests`.
 A interface nunca acessa o banco diretamente: todo acesso passa pela API.
+
+O endereço da API pode ser definido pela variável de ambiente
+``SENTINELA_API_URL`` (útil quando a API roda em outra máquina, como um
+servidor na rede). Sem ela, usa-se o padrão local ``http://localhost:8080``.
 """
+import os
+
 import requests
 
 
@@ -64,7 +70,8 @@ class ApiClient:
     TIMEOUT_IMPORTACAO = 180
 
     def __init__(self, base_url: str = None):
-        self.__base_url = base_url or self.BASE_URL
+        base = base_url or os.environ.get("SENTINELA_API_URL") or self.BASE_URL
+        self.__base_url = base.rstrip("/")
 
     def _url(self, resource, resource_id=None, extra=None):
         url = f"{self.__base_url}/{resource}"
