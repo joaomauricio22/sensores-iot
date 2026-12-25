@@ -1,21 +1,21 @@
 # Sentinela — Telemetria Veicular (OBD-II) e Detecção de Eventos de Risco
 
-> **Trabalho PAV**
-
 Sistema para **receber, padronizar, armazenar e analisar dados de telemetria veicular**
 coletados via interface **OBD-II**, identificando e **classificando** eventos de condução
 de risco (frenagens bruscas, acelerações intensas, curvas em alta velocidade, excesso de
-velocidade, RPM excessivo e acelerador brusco), com **score de segurança** do condutor.
+velocidade, RPM excessivo e acelerador brusco), com **score de segurança** do condutor,
+**mapa do trajeto** e **relatórios visuais**.
 
-- **Aluno:** João Maurício Araújo Leitão
-- **Modalidade:** Individual
-- **Tecnologias:** Python, Flask (Flask-RESTful), SQLAlchemy, PostgreSQL, scikit-learn, matplotlib, Tkinter, Docker
+- **Tecnologias:** Python, Flask (Flask-RESTful), SQLAlchemy, PostgreSQL, scikit-learn,
+  matplotlib, CustomTkinter, tkintermapview, OpenStreetMap, Docker
 
 ## Estrutura do projeto
 
 ```
 Trabalho_PAV/
 ├── README.md               # Este documento
+├── iniciar_sentinela.cmd   # Inicia tudo com um clique (Docker + API + interface)
+├── criar_atalho.ps1        # Cria o atalho "Sentinela" na Área de Trabalho
 ├── projeto_api/            # Modelos, API, análise e Docker
 │   ├── entities/           # Classes de modelo (SQLAlchemy)
 │   ├── repositories/       # Operações no banco de dados
@@ -41,23 +41,21 @@ Trabalho_PAV/
 │   ├── docker-compose.yml
 │   └── requirements.txt
 │
-├── projeto_interface/      # Interface gráfica Tkinter (separada da API)
-│   ├── main.py             # Janela principal com navegação lateral
-│   ├── tabs.py             # Seções: Dados (Rotas/Leituras/Eventos), Visão Geral, Gráfico, Sensores, Comparar
+├── projeto_interface/      # Interface gráfica (separada da API)
+│   ├── main.py             # Janela principal com navegação lateral (CustomTkinter)
+│   ├── tabs.py             # Seções: Dados, Visão Geral, Gráfico, Sensores, Mapa, Comparar
 │   ├── api_client.py       # Cliente HTTP
-│   ├── relatorio.py        # Gerador do relatório visual (HTML autocontido)
+│   ├── relatorio.py        # Gerador do relatório visual (HTML autocontido, com mapa)
 │   ├── gerar_relatorio.py  # Relatório via linha de comando → apresentacao/relatorios/
 │   ├── dados_sinteticos.py # Gerador de CSVs sintéticos (perfis de demonstração)
 │   ├── gerar_dados_teste.py# Grava os CSVs demo → apresentacao/dados_teste/
 │   ├── assets/             # Logo e ícone do Sentinela (PNG/ICO)
 │   └── capturar_telas.py   # Captura as telas (exige API no ar) → apresentacao/imgs/
 │
-└── apresentacao/           # Apresentação (slides)
-    ├── gerar_slides.py     # Gera o arquivo slides_pav.pptx
-    ├── imgs/               # Capturas de tela e foto do adaptador usadas nos slides
-    ├── dados_teste/        # CSVs sintéticos prontos para importar na demo
+└── apresentacao/           # Material de apoio (slides e relatórios de exemplo)
+    ├── dados_teste/        # CSVs sintéticos prontos para importar
     ├── relatorios/         # Relatórios visuais (HTML) gerados
-    └── slides_pav.pptx
+    └── imgs/               # Capturas de tela e foto do adaptador
 ```
 
 ## Modelo de dados (3 tabelas)
@@ -202,6 +200,25 @@ A rota **não é dividida** por intervalos de tempo: é a viagem inteira.
 
 ## Como executar
 
+### Atalho (recomendado)
+
+Rode uma vez, na raiz do projeto:
+
+```bash
+powershell -ExecutionPolicy Bypass -File criar_atalho.ps1
+```
+
+Isso cria o atalho **"Sentinela"** na Área de Trabalho. A partir daí, **dois cliques**
+bastam: o `iniciar_sentinela.cmd` abre o Docker Desktop (se preciso), sobe banco + API,
+aguarda a API responder e abre a interface — sem digitar nenhum comando.
+
+> Para não precisar abrir o Docker manualmente, ative em **Docker Desktop →
+> Settings → General → "Start Docker Desktop when you sign in"**. Os containers têm
+> `restart: unless-stopped`, então sobem sozinhos junto com o Docker.
+> Para **parar** sem perder os dados, use `docker compose stop` (não `down`).
+
+### Passo a passo manual
+
 > No Windows, abra o **Docker Desktop** antes e rode os comandos no **CMD** (ou PowerShell).
 
 ```bash
@@ -216,14 +233,25 @@ Interface gráfica (roda fora do container; instale as dependências uma vez):
 
 ```bash
 cd projeto_interface
-pip install requests matplotlib pillow
+pip install requests matplotlib pillow customtkinter tkintermapview
+python main.py
+```
+
+### Configuração da API
+
+Por padrão a interface fala com `http://localhost:8080/telemetria`. Para apontar para
+outra máquina (ex.: um servidor na rede, para um futuro app no celular), defina a
+variável de ambiente antes de abrir a interface:
+
+```bash
+set SENTINELA_API_URL=http://192.168.0.10:8080/telemetria
 python main.py
 ```
 
 Na interface: **Dados → Rotas → Nova Rota** (importa um ou mais CSVs) → o sistema
 **analisa automaticamente** e exibe **Visão Geral (score)**, **Gráfico**,
-**Análise por Sensor**, permite **comparar rotas** e fazer o **CRUD completo**
-de rotas, leituras e eventos.
+**Análise por Sensor**, **Mapa** (trajeto + eventos), permite **comparar rotas** e fazer
+o **CRUD completo** de rotas, leituras e eventos.
 
 Comportamentos da interface:
 
@@ -234,9 +262,11 @@ Comportamentos da interface:
 - As tabelas de **Dados** carregam na primeira visita a cada aba e, depois disso,
   são atualizadas **manualmente** pelo botão **Atualizar** (criar/editar/excluir
   não recarrega a tabela; só o combo global de rotas).
-- O seletor **"Rota em análise"** (barra superior) aparece apenas em
-  **Visão Geral**, **Gráfico** e **Sensores**.
+- O seletor **"Rota em análise"** (barra superior) aparece em
+  **Visão Geral**, **Gráfico**, **Sensores** e **Mapa**.
 - **Gráfico** e **Sensores** têm barra de **zoom/pan** (matplotlib).
+- **Mapa** mostra o **trajeto** da rota e os **eventos de risco** sobre o
+  OpenStreetMap, com zoom e arraste; exige internet para carregar os tiles.
 - Em **Sensores**, a caixa **"Todas as rotas"** agrega as leituras de todas as
   rotas na tabela e no gráfico de barras (cada leitura conta uma vez, então
   rotas longas pesam mais). Desmarcada, analisa apenas a rota selecionada.
@@ -244,27 +274,10 @@ Comportamentos da interface:
   canal (Velocidade, Força G ou RPM) em tela cheia ou os três empilhados (**Todos**).
 - Na **Visão Geral**, o botão **"Relatório visual (HTML)"** abre uma janela para
   **nomear** o relatório e escolher a pasta (padrão: `apresentacao/relatorios`), e
-  gera um arquivo autocontido (logo + cards + gráficos + tabelas) que abre no
-  navegador e imprime em PDF.
+  gera um arquivo autocontido (logo + cards + gráficos + **mapa do trajeto** + tabelas)
+  que abre no navegador e imprime em PDF — inclusive **sem internet**.
 - Se a API estiver fora do ar, a interface mostra **"API offline"** com o botão
   **"Tentar novamente"** e tenta reconectar sozinha.
-
-### Comandos auxiliares
-
-```bash
-cd projeto_api
-python seed.py            # importa os CSVs de dados/ (opcional; exige banco vazio)
-python seed.py --reset    # apaga tudo e reimporta
-python reanalisar.py      # reanalisa as rotas com os limiares atuais do JSON
-python avaliar_ml.py      # métricas do detector de ML
-python test_api.py        # testes de integração (com a API no ar)
-python test_limpeza.py    # testes unitários da limpeza
-
-cd ../projeto_interface
-python gerar_relatorio.py 104          # relatório visual (HTML) sem abrir a GUI
-python gerar_dados_teste.py            # gera os CSVs demo em apresentacao/dados_teste
-python capturar_telas.py --sim         # recria as rotas demo e captura as telas
-```
 
 ## Endpoints principais
 
@@ -276,6 +289,7 @@ python capturar_telas.py --sim         # recria as rotas demo e captura as telas
 | POST | `/telemetria/rotas/<id>/analisar` | (Re)executa a detecção de eventos de risco |
 | GET | `/telemetria/rotas/<id>/grafico` | Dados para o gráfico (e análise por sensor) |
 | GET | `/telemetria/rotas/<id>/resumo` | Dashboard (score + estatísticas) |
+| GET | `/telemetria/rotas/<id>/trajeto` | Trajeto + eventos em GeoJSON (para o mapa) |
 | POST | `/telemetria/rotas/comparar` | Comparar resumos de rotas |
 | GET / POST | `/telemetria/leituras` | Listar (por rota) / cadastrar leituras |
 | GET / PUT / DELETE | `/telemetria/leituras/<id>` | Selecionar / editar / excluir leitura |
@@ -294,11 +308,29 @@ python capturar_telas.py --sim         # recria as rotas demo e captura as telas
 - **Programação estruturada:** condições (validações), repetições (janelas/laços),
   listas e dicionários (padronização e payloads).
 
-## Documentação
+## Observações
 
-- **Slides** — gere com `cd apresentacao && python gerar_slides.py` (saída `slides_pav.pptx`).
-- **Slide de coleta (IoT)** — coloque a foto do adaptador em
-  `apresentacao/imgs/obdlink.jpg` (ou `.png`); o gerador a insere automaticamente
-  (sem a foto, exibe um espaço reservado).
-- **Capturas de tela** — `python capturar_telas.py --sim` (com a API no ar) recria
-  as rotas de demonstração e fotografa cada seção com a janela **maximizada**.
+- **Mapa e privacidade:** o trajeto é localização real. Ao compartilhar um relatório,
+  prefira rotas de demonstração (em `apresentacao/dados_teste`) em vez de trajetos de
+  casa/trabalho.
+- **Atribuição:** os mapas usam tiles do OpenStreetMap, que exigem o crédito
+  "© OpenStreetMap contributors" (já incluído no mapa e no relatório).
+- **Uso dos tiles:** os tiles são baixados apenas para a área da rota, uma vez por
+  relatório — uso pontual, compatível com a política de uso do OpenStreetMap.
+
+## Comandos auxiliares (referência)
+
+```bash
+cd projeto_api
+python seed.py            # importa os CSVs de dados/ (opcional; exige banco vazio)
+python seed.py --reset    # apaga tudo e reimporta
+python reanalisar.py      # reanalisa as rotas com os limiares atuais do JSON
+python avaliar_ml.py      # métricas do detector de ML
+python test_api.py        # testes de integração (com a API no ar)
+python test_limpeza.py    # testes unitários da limpeza
+
+cd ../projeto_interface
+python gerar_relatorio.py 104          # relatório visual (HTML) sem abrir a GUI
+python gerar_dados_teste.py            # gera os CSVs demo em apresentacao/dados_teste
+python capturar_telas.py --sim         # recria as rotas demo e captura as telas
+```
