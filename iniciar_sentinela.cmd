@@ -63,14 +63,25 @@ exit /b 1
 
 rem --- 4) Abre a interface (sem janela de console) --------------------------
 cd /d "%RAIZ%projeto_interface"
+
+rem Descobre o pythonw.exe que DE FATO tem as dependências da interface.
+rem "where python" pode listar vários Pythons (anaconda, stub da Store,
+rem outra instalação). Testamos cada um e ficamos com o primeiro que
+rem conseguir importar customtkinter/tkintermapview.
 set "PYW="
 for /f "delims=" %%P in ('where python 2^>nul') do (
-    if exist "%%~dpPpythonw.exe" set "PYW=%%~dpPpythonw.exe"
+    if not defined PYW (
+        "%%~dpPpython.exe" -c "import customtkinter, tkintermapview" >nul 2>&1
+        if not errorlevel 1 set "PYW=%%~dpPpythonw.exe"
+    )
 )
+
 if defined PYW (
     start "" "%PYW%" main.py
+    >> "%LOG%" echo Interface iniciada.
 ) else (
-    start "" python main.py
+    >> "%LOG%" echo ERRO: nenhum Python com customtkinter/tkintermapview encontrado.
+    >> "%LOG%" echo Instale as dependencias:  pip install customtkinter tkintermapview
+    exit /b 1
 )
->> "%LOG%" echo Interface iniciada.
 exit /b 0
